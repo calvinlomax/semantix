@@ -13,7 +13,7 @@ from ..engine.embeddings import EmbeddingStore, WordValidationError, clean_word
 from ..engine.level_generator import Level, LevelGenerator
 from ..engine.semantic import SemanticIndex
 from ..engine.physics import PhysicsConfig, step
-from ..engine.projection import Projection
+from ..engine.projection import ProgressProjection, Projection
 from ..engine.scoring import cosine_similarity, efficiency, feedback
 from .errors import GameError
 from .store import GameStore
@@ -39,6 +39,7 @@ class Session:
     position: np.ndarray
     velocity: np.ndarray
     projection: Projection
+    progress_projection: ProgressProjection
     landmarks: list[dict]
     trail: list[list[float]]
     trail3d: list[list[float]]
@@ -185,15 +186,16 @@ class GameService:
         landmark_words = list(dict.fromkeys([level.start_word, level.target_word, *(word for word in level.landmark_words if word in self.semantic.hint_words)]))
         anchors = np.stack([self.embeddings.lookup(word) for word in landmark_words])
         projection = Projection.fit(anchors)
+        progress_projection = ProgressProjection.fit(anchors)
         position = start.copy()
         game = Session(
             id=token_urlsafe(24), level=level, mode=mode, daily_date=day, practice=practice,
-            position=position, velocity=np.zeros(300), projection=projection,
+            position=position, velocity=np.zeros(300), projection=projection, progress_projection=progress_projection,
             landmarks=[{"word": word, "position": projection.project(self.embeddings.lookup(word)),
-                        "position3d": projection.project3d(self.embeddings.lookup(word)),
+                        "position3d": progress_projection.project(self.embeddings.lookup(word)),
                         "similarity": cosine_similarity(self.embeddings.lookup(word), target)}
                        for word in landmark_words if word not in (level.start_word, level.target_word)],
-            trail=[projection.project(position)], trail3d=[projection.project3d(position)], last_word=level.start_word,
+            trail=[projection.project(position)], trail3d=[progress_projection.project(position)], last_word=level.start_word,
         )
         self.store.put(game)
         return self.serialize(game)
@@ -267,7 +269,7 @@ class GameService:
             "semantic": self.semantic.feedback(game.level.target_word, resolved, game.history, game.used_word_keys),
             "efficiency": efficiency(before, after, game.level.threshold),
             "position": game.projection.project(position), "word_position": game.projection.project(resolved.vector),
-            "position3d": game.projection.project3d(position), "word_position3d": game.projection.project3d(resolved.vector),
+            "position3d": game.progress_projection.project(position), "word_position3d": game.progress_projection.project(resolved.vector),
             "power_shot": request.power_shot,
         }
         return resolved, position, velocity, entry
@@ -372,8 +374,9 @@ class GameService:
             "map": {"start": game.trail[0], "target": game.projection.project(self.embeddings.lookup(level.target_word)),
                     "player": game.projection.project(game.position), "trail": list(game.trail),
                     "landmarks": [{"word": item["word"], "position": item["position"], "similarity": item["similarity"]} for item in game.landmarks]},
-            "map3d": {"start": game.trail3d[0], "target": game.projection.project3d(self.embeddings.lookup(level.target_word)),
-                      "player": game.projection.project3d(game.position), "trail": list(game.trail3d),
+            "map3d": {"x_axis": "cosine_similarity", "start": game.trail3d[0],
+                      "target": game.progress_projection.project(self.embeddings.lookup(level.target_word)),
+                      "player": game.progress_projection.project(game.position), "trail": list(game.trail3d),
                       "landmarks": [{"word": item["word"], "position": item["position3d"], "similarity": item["similarity"]} for item in game.landmarks]},
             "physics": {"momentum": self.physics.momentum, "impulse": self.physics.impulse, "movement_model": self.physics.movement_model},
         }

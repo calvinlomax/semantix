@@ -154,12 +154,13 @@ def test_hint_is_subject_to_same_morphological_rules(setup):
     assert request(client, "move", game, word).status_code == 200
 
 
-def test_3d_projection_remains_fixed_and_2d_is_same_basis(setup):
+def test_3d_projection_remains_fixed_and_tracks_similarity(setup):
     client, service, game = setup
     initial = game["map3d"]
     for word in ("cars", "prepare", "tree"):
         game = request(client, "move", game, word).json()
         for key in ("start", "target", "landmarks"):
             assert game["map3d"][key] == initial[key]
-        assert game["map"]["player"] == game["map3d"]["player"][:2]
+        assert game["map"]["player"] == game["history"][-1]["position"]
+        assert game["map3d"]["player"][0] == game["similarity"]
         assert len(game["map3d"]["trail"]) == len(game["history"]) + 1

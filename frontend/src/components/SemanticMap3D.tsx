@@ -3,7 +3,7 @@ import type {KeyboardEvent, RefObject} from 'react'
 import {Canvas, useFrame, useThree} from '@react-three/fiber'
 import {Html, Line, OrbitControls} from '@react-three/drei'
 import type {OrbitControls as OrbitControlsImpl} from 'three-stdlib'
-import {Vector3} from 'three'
+import {Color, Vector3} from 'three'
 import {Expand, LocateFixed, Minus, Plus} from 'lucide-react'
 import {useReducedMotion} from 'motion/react'
 import type {Point3D} from '../lib/types'
@@ -11,7 +11,14 @@ import type {SemanticMapProps} from './SemanticMap'
 import {useTrajectory} from './useTrajectory'
 
 const colors = {start: '#80ddc3', target: '#be92ff', player: '#f5e8ff', trail: '#bda0f0', landmark: '#847094'}
+const cool = new Color('#687ca8'), warm = new Color('#f2c284')
+const goalColor = '#ecc480'
 type ControlsRef = RefObject<OrbitControlsImpl | null>
+
+function similarityColor(similarity: number | undefined) {
+  if (similarity === undefined) return colors.landmark
+  return cool.clone().lerp(warm, Math.max(0, Math.min(1, similarity))).getStyle()
+}
 
 function PointMarker({position, color, radius = .045, word, kind = '', caption, captionRef, similarity, move, glow = false}: {
   position: Point3D; color: string; radius?: number; word: string; kind?: string
@@ -28,9 +35,9 @@ function PointMarker({position, color, radius = .045, word, kind = '', caption, 
   </group>
 }
 
-function LandmarkMarkers({points, reserved, labels}: {
+function LandmarkMarkers({points, reserved, labels, shadeBySimilarity}: {
   points: {word: string; position: Point3D; similarity?: number}[]
-  reserved: {word: string; position: Point3D; above: number; below: number}[]; labels: boolean
+  reserved: {word: string; position: Point3D; above: number; below: number}[]; labels: boolean; shadeBySimilarity: boolean
 }) {
   const {camera, size} = useThree()
   const captions = useMemo(() => points.map(() => ({current: null as HTMLDivElement | null})), [points.length])
@@ -61,7 +68,12 @@ function LandmarkMarkers({points, reserved, labels}: {
       if (caption.current) caption.current.style.visibility = mask & (1 << index) ? 'visible' : 'hidden'
     })
   })
-  return points.map((point, index) => <PointMarker key={point.word} position={point.position} color={colors.landmark} radius={.023} word={point.word} caption={labels ? point.word : undefined} captionRef={captions[index]} similarity={point.similarity}/>)
+  return points.map((point, index) => <PointMarker key={point.word} position={point.position} color={shadeBySimilarity ? similarityColor(point.similarity) : colors.landmark} radius={.023} word={point.word} caption={labels ? point.word : undefined} captionRef={captions[index]} similarity={point.similarity}/>)
+}
+
+function WinningThreshold({x}: {x: number}) {
+  const outline: Point3D[] = [[x, -0.75, -0.65], [x, 0.75, -0.65], [x, 0.75, 0.65], [x, -0.75, 0.65], [x, -0.75, -0.65]]
+  return <Line points={outline} color={goalColor} lineWidth={1.5} transparent opacity={.65}/>
 }
 
 function CameraTracking({controls, player, follow, resetKey, onUnavailable}: {controls: ControlsRef; player: Point3D; follow: boolean; resetKey: string; onUnavailable: () => void}) {
@@ -101,8 +113,7 @@ function Scene({game, labels, reduced, preview, followPlayer, replayKey, control
   const map = game.map3d!
   const prefersReduced = useReducedMotion()
   const still = reduced || !!prefersReduced
-  // Round anchors fix both the PCA basis and its display scale. Camera changes
-  // cannot trigger projection fitting, similarity work, or movement arithmetic.
+  // Fixed round anchors keep the display scale stable when the player moves.
   const project = useMemo(() => {
     const anchors = [map.start, map.target, ...map.landmarks.map(point => point.position)]
     const minimum = [0, 1, 2].map(axis => Math.min(...anchors.map(point => point[axis])))
@@ -115,13 +126,22 @@ function Scene({game, labels, reduced, preview, followPlayer, replayKey, control
   const trail = useMemo(() => trajectory.map(project), [trajectory, project])
   const player = trail.at(-1) ?? project(map.player)
   const start = project(map.start), target = project(map.target)
+  const progressMap = map.x_axis === 'cosine_similarity'
+  const goalX = project([game.threshold, 0, 0])[0]
   const submitted = [...new Map(game.history.filter(move => move.word_position3d).map(move => [move.word, move])).values()]
   const landmarks = map.landmarks.filter(point => ![game.start_word, game.target_word, ...submitted.map(move => move.resolved_word ?? move.word)].includes(point.word)).slice(0, 12)
+  const reserved = [
+    {word: game.start_word, position: start, above: 52, below: 10},
+    {word: game.target_word, position: target, above: 65, below: 10},
+    {word: 'YOU', position: player, above: 0, below: 38},
+    ...submitted.map(move => ({word: move.word, position: project(move.word_position3d!), above: 35, below: 10})),
+  ]
   return <>
     <color attach="background" args={['#14121b']}/>
     <gridHelper args={[14, 20, '#332a42', '#241f30']} position={[0, -3, 0]}/>
     <Line points={[start, target]} color="#625473" lineWidth={.7} transparent opacity={.35} dashed dashSize={.025} gapSize={.09}/>
-    <LandmarkMarkers labels={labels} points={landmarks.map(point => ({...point, position: project(point.position)}))} reserved={[{word: game.start_word, position: start, above: 52, below: 10}, {word: game.target_word, position: target, above: 65, below: 10}, {word: 'YOU', position: player, above: 0, below: 38}, ...submitted.map(move => ({word: move.word, position: project(move.word_position3d!), above: 35, below: 10}))]}/>
+    {progressMap && <WinningThreshold x={goalX}/>}
+    <LandmarkMarkers labels={labels} points={landmarks.map(point => ({...point, position: project(point.position)}))} reserved={reserved} shadeBySimilarity={progressMap}/>
     {submitted.map(move => <PointMarker key={move.word} position={project(move.word_position3d!)} color="#bea4df" radius={.031} word={move.word} caption={move.word} kind="submitted" move={move.number} similarity={move.word_similarity}/>)}
     {trail.length > 1 && <Line points={trail} color={colors.trail} lineWidth={2.3}/>} 
     {trail.slice(1, -1).map((position, index) => <PointMarker key={index} position={position} radius={.034} color="#a183bd" word={game.history[index]?.word ?? 'Position'} move={index + 1} similarity={game.history[index]?.similarity_after}/>)}
@@ -138,6 +158,7 @@ function Scene({game, labels, reduced, preview, followPlayer, replayKey, control
 export default function SemanticMap3D(props: SemanticMapProps & {onUnavailable: () => void}) {
   const controls = useRef<OrbitControlsImpl>(null)
   const [resetVersion, setResetVersion] = useState(0)
+  const progressMap = props.game.map3d?.x_axis === 'cosine_similarity'
   const zoomBy = (factor: number) => {
     const orbit = controls.current
     if (!orbit) return
@@ -162,8 +183,13 @@ export default function SemanticMap3D(props: SemanticMapProps & {onUnavailable: 
     }
   }
   return <div className="semantic-map map-3d">
-    <div className="map-topline"><span><span className="live-dot"/> SEMANTIC SPACE</span><span className="map-dimension">300D → 3D</span></div>
-    <div className="map-canvas" role="img" tabIndex={0} onKeyDown={keyboard} aria-label={`3D semantic map from ${props.game.start_word} to ${props.game.target_word}. Similarity ${props.game.similarity.toFixed(3)}. Drag to rotate, scroll to zoom, right drag to pan. Arrow keys rotate, plus and minus zoom, R resets.`}>
+    <div className="map-topline">
+      <span><span className="live-dot"/> {progressMap ? 'SIMILARITY' : 'SEMANTIC SPACE'}
+        {progressMap && <span className="map-goal-label">Goal {props.game.threshold.toFixed(3)}</span>}
+      </span>
+      <span className="map-dimension">300D → 3D</span>
+    </div>
+    <div className="map-canvas" role="img" tabIndex={0} onKeyDown={keyboard} aria-label={`3D semantic map from ${props.game.start_word} to ${props.game.target_word}. Similarity ${props.game.similarity.toFixed(3)}. ${progressMap ? `Goal ${props.game.threshold.toFixed(3)}. Similarity increases to the right in the reset view. ` : ''}Drag to rotate, scroll to zoom, right drag to pan. Arrow keys rotate, plus and minus zoom, R resets.`}>
       <Canvas camera={{position: [0, 1, 10], fov: 43, near: .1, far: 80}} dpr={[1, 1.5]} frameloop="demand" gl={{antialias: true, alpha: false, powerPreference: 'low-power'}} fallback={<div className="map-loading">3D is unavailable. Choose 2D above.</div>}>
         <Scene {...props} controls={controls} resetKey={`${props.game.id}-${resetVersion}`}/>
       </Canvas>

@@ -40,12 +40,12 @@ type Game = {
   rating: string | null;
   history: Move[];
   map: MapSpace<Point>;
-  map3d: MapSpace<Point3D>;
+  map3d: MapSpace<Point3D> & {x_axis: 'cosine_similarity'};
   physics: {momentum: number; impulse: number; movement_model: string};
 };
 ```
 
-`map` remains compatible with existing 2D clients. `map3d` uses the same fixed PCA transform, retaining a third component. Start, target, and landmarks remain fixed throughout a round; each successful move appends a landing position to both trails. Every `position` is the first two coordinates of its corresponding `position3d`. All scores and movement are calculated using 300-dimensional embeddings before projection. Older completed games in browser storage may lack `map3d` and resolution metadata; the UI renders them in 2D.
+`map` uses the 2D PCA layout. For `map3d`, each X coordinate is cosine similarity to the destination. Y and Z represent drift on a fixed basis fitted to the round’s landmarks. Start, target, and landmarks stay fixed and each committed move appends a landing position to both trails. Movement and scoring use the original 300-dimensional space. Older saved rounds with 3D coordinates and no `x_axis` keep their original layout. Saved rounds without `map3d` render in 2D.
 
 `POST /api/game/preview` accepts `{game_id, word, expected_move?, power_shot?}` and returns:
 

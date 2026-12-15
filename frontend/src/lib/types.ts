@@ -38,7 +38,7 @@ export interface Game {
   hints_remaining: number; power_shots_remaining: number; rating: string | null; history: Move[]
   practice?: boolean; hints_used?: number; last_hint?: Hint | null; example_route?: string[] | null
   map: MapSpace<Point>
-  map3d?: MapSpace<Point3D>
+  map3d?: MapSpace<Point3D> & {x_axis?: 'cosine_similarity'}
   physics: {momentum: number; impulse: number; movement_model: string}
 }
 export interface ModelStatus {

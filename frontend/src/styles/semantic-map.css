@@ -16,6 +16,7 @@
 .map-label.player {color:#fcf2ff;transform:translateY(25px);font-size:9px;letter-spacing:1px}
 .map-label.submitted {color:#dbc5ff;font-size:11px}
 .map-label.preview {color:#dbcaf7;font-size:10px;transform:translateY(24px)}
+.map-goal-label {padding:3px 6px;border:1px solid #a3824b;border-radius:4px;background:#221b1c;color:#ffdc9f;white-space:nowrap;font:11px "SFMono-Regular",Consolas,monospace}
 .map-tooltip {padding:8px 10px;border:1px solid #5a466b;border-radius:6px;background:#191120f2;color:#ede1fc;white-space:nowrap;font-size:11px;box-shadow:0 5px 20px #0005;pointer-events:none;transform:translateY(-45px)}
 .map-tooltip small {display:block;color:#bfaed1;margin-top:3px;font:10px "SFMono-Regular",Consolas,monospace}
 .map-3d .map-topline,.map-3d .map-bottomline {z-index:2}

@@ -31,6 +31,7 @@ test('real Google game: invalid entry, victory, statistics, refresh and daily de
   if (info.project.name === 'desktop') {
     await expect(page.locator('.map-3d canvas')).toBeVisible()
     await expect(page.locator('.map-label.start')).toBeVisible()
+    await expect(page.locator('.map-goal-label')).toHaveText(`Goal ${game.threshold.toFixed(3)}`)
   }
   await page.screenshot({path: `test-results/${info.project.name}-initial.png`, fullPage: true})
   const invalid = await submit(page, 'asdfnotaword')
@@ -41,7 +42,9 @@ test('real Google game: invalid entry, victory, statistics, refresh and daily de
   for (const word of solution) {
     const response = await submit(page, word)
     expect(response.ok()).toBeTruthy()
-    if ((await response.json()).status === 'won') break
+    const updated: Game = await response.json()
+    expect(updated.map3d?.player[0]).toBe(updated.similarity)
+    if (updated.status === 'won') break
   }
   await expect(page.getByText('You found your way.')).toBeVisible()
   await page.getByRole('button', {name: 'Copy result'}).click()

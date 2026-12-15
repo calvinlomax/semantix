@@ -3,8 +3,9 @@
 import numpy as np
 import pytest
 
-from backend.app.engine.projection import Projection
+from backend.app.engine.projection import ProgressProjection, Projection
 from backend.app.engine.physics import step
+from backend.app.engine.scoring import cosine_similarity
 
 
 @pytest.fixture
@@ -49,3 +50,20 @@ def test_small_anchor_sets_and_invalid_vectors():
         projection.project3d(np.full(300, np.nan))
     with pytest.raises(ValueError, match="finite 300-dimensional"):
         projection.project3d(np.zeros(3))
+
+
+def test_progress_axis_matches_score_and_endpoints_share_the_rail(anchors):
+    start, target = anchors[:2]
+    projection = ProgressProjection.fit(anchors)
+    np.testing.assert_allclose(projection.drift_axes @ projection.drift_axes.T, np.eye(2), atol=1e-8)
+    np.testing.assert_allclose(projection.project(start)[1:], [0, 0], atol=1e-8)
+    np.testing.assert_allclose(projection.project(target)[1:], [0, 0], atol=1e-8)
+    for word in anchors[2:]:
+        position, _ = step(start, np.zeros(300), word)
+        assert projection.project(position)[0] == cosine_similarity(position, target)
+        assert projection.project(word * 2) == projection.project(word)
+
+
+def test_progress_axis_works_without_landmarks(anchors):
+    projection = ProgressProjection.fit(anchors[:2])
+    assert projection.project(anchors[2]) == [cosine_similarity(anchors[2], anchors[1]), 0, 0]

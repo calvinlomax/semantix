@@ -196,6 +196,12 @@ def test_projection_stable_for_entire_round(client):
     assert after["map"]["start"] == game["map"]["start"]
     assert after["map"]["target"] == game["map"]["target"]
     assert after["map"]["landmarks"] == game["map"]["landmarks"]
+    assert after["map3d"]["x_axis"] == "cosine_similarity"
+    assert after["map3d"]["start"] == game["map3d"]["start"]
+    assert after["map3d"]["target"] == game["map3d"]["target"]
+    assert after["map3d"]["landmarks"] == game["map3d"]["landmarks"]
+    assert after["map3d"]["player"][0] == after["similarity"]
+    assert after["history"][0]["word_position3d"][0] == after["history"][0]["word_similarity"]
 
 
 def test_hints_budget_and_no_move_consumption(client):
