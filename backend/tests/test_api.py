@@ -152,10 +152,42 @@ def test_daily_identity_fixed_and_retry_preserved(client):
     assert first["level_id"] == second["level_id"]
     assert first["daily_date"] == "2026-10-13"
     assert first["difficulty"] == "medium" and first["move_limit"] == 6
+    assert client.post("/api/game/new", json={"retry_game_id": first["id"]}).status_code == 409
+    for _ in range(first["move_limit"]):
+        finished = move(client, first, "forest").json()
+    assert finished["status"] == "lost"
+    assert finished["example_route"] == ["water"] * 4
     retry = client.post("/api/game/new", json={"retry_game_id": first["id"]}).json()
     assert retry["mode"] == "daily" and retry["daily_date"] == first["daily_date"]
+    assert retry["practice"] and retry["example_route"] is None
     assert daily_index("2026-10-13", 100) == daily_index("2026-10-13", 100)
     assert len({daily_index(f"2026-10-{day:02d}", 100) for day in range(1, 30)}) > 10
+
+
+def test_archive_preview_rules_and_midnight(client, service):
+    game = client.get("/api/game/daily").json()
+    assert not game["practice"] and game["example_route"] is None
+    hint_request = {"game_id": game["id"], "expected_move": 0}
+    hint = client.post("/api/game/hint", json=hint_request)
+    assert hint.status_code == 200 and hint.json()["remaining"] == 0
+    assert client.post("/api/game/hint", json=hint_request).json() == hint.json()
+    assert client.get(f"/api/game/history/{game['id']}").json()["last_hint"] == hint.json()
+    assert client.get(f"/api/game/practice/{game['daily_date']}").status_code == 404
+    assert client.post("/api/game/preview", json={"game_id": game["id"], "word": "water"}).json()["error"]["code"] == "preview_unavailable"
+
+    service.day_provider = lambda: "2026-10-14"
+    calendar = client.get("/api/game/calendar").json()
+    assert calendar["next_release_at"] == "2026-10-15T00:00:00Z"
+    assert calendar["archive_dates"][0] == "2026-10-13"
+    assert calendar["archive_dates"][-1] == "2026-10-07"
+    continued = move(client, game, "water").json()
+    assert continued["daily_date"] == "2026-10-13"
+    assert continued["last_hint"] is None and continued["hints_used"] == 1
+    practice = client.get("/api/game/practice/2026-10-13").json()
+    assert practice["practice"] and practice["level_id"] == game["level_id"]
+    assert client.post("/api/game/preview", json={"game_id": practice["id"], "word": "water"}).status_code == 200
+    assert client.get("/api/game/practice/2026-10-06").status_code == 404
+    assert client.get("/api/game/practice/2026-10-15").status_code == 404
 
 
 def test_projection_stable_for_entire_round(client):

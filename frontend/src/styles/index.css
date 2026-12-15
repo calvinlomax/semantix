@@ -116,3 +116,40 @@ main {padding-top:43px} .page-intro {display:flex; align-items:center; justify-c
   .move-feedback {font-size:12px; padding:11px 12px}
   .move-feedback>span,.move-feedback .normalization-message,.preview-feedback,.preview-feedback small {font-size:12px}
 }
+
+/* Keep the word pair, score and move controls together above the map. */
+.page-intro {margin-bottom:20px}
+.page-intro p {color:#b8adbf; line-height:1.5}
+.date-label {color:#b8adbf; font-size:12px}
+.game-board .proximity-bar {border-top:0; border-bottom:1px solid #2d2533}
+.game-board .input-section {width:auto; margin:0; padding:20px 30px; border-bottom:1px solid #2d2533}
+.input-bottom>p {color:#aa9bb7}
+.game-board .move-feedback {margin:12px 0 0}
+.daily-notice {display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin-bottom:14px; color:#cbb6dd; font-size:13px}
+.daily-notice button {min-height:36px; font-size:13px}
+.archive-list {padding:0; margin:0; list-style:none}
+.archive-list li + li {border-top:1px solid #382e42}
+.archive-list button {width:100%; justify-content:space-between; min-height:44px; padding:4px 8px; font-size:13px}
+.archive-list button span {display:flex; align-items:center; gap:6px}
+.route-reveal {flex-basis:100%; color:#d9c5e6; font-size:13px; line-height:1.55}
+.route-reveal summary {width:fit-content; padding:6px 0; cursor:pointer}
+.route-reveal summary:focus-visible {outline:2px solid #beabf1; outline-offset:4px}
+.route-reveal p {margin:4px 0; overflow-wrap:anywhere}
+.completion-note {padding-left:0}
+.completion-note time,.bottom-note time {color:#d9c5e6}
+
+@media(max-width:650px) {
+  .app-shell main {padding-top:16px}
+  .site-header {min-height:0; padding:10px 0 8px; gap:6px 8px}
+  .header-actions .icon-button {width:36px; height:38px}
+  .mode-selector button {height:34px}
+  .page-intro {margin-bottom:12px}
+  .game-board .input-section {padding:12px}
+  .game-board .level-header {min-height:76px; height:auto; padding:12px}
+  .game-board .proximity-bar {min-height:0; padding:10px 12px; gap:8px}
+  .game-board .similarity-value {top:9px; right:12px}
+  .game-board .input-options button {min-height:36px}
+  .input-bottom>p {display:block}
+  .game-board .submit-button {min-width:44px; min-height:44px}
+  .bottom-note {justify-content:flex-start}
+}

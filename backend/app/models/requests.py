@@ -21,6 +21,7 @@ class MoveRequest(RequestModel):
 
 class HintRequest(RequestModel):
     game_id: str = Field(min_length=1, max_length=100)
+    expected_move: int | None = Field(default=None, ge=0, le=100)
 
 
 class PreviewRequest(RequestModel):

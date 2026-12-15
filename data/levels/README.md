@@ -9,7 +9,7 @@ python -m backend.scripts.generate_levels \
 
 The catalog includes its embedding fingerprint and physics configuration, then
 each level's measured initial similarity, calibrated success threshold, and
-server-only solution trajectory. Never send solution fields to the browser.
+solution trajectory. The server reveals one example route after the session ends.
 
 Generation is deterministic for a fixed vocabulary, model, physics, seed, and
 search configuration. Beam search is bounded, so an unsuccessful search means
@@ -29,3 +29,17 @@ Easy pairs are drawn from actual target neighbors, with initial similarities
 These are measured values for this catalog, not universal tuning constants.
 Regeneration recalibrates thresholds. Search certificates establish feasibility;
 they do not establish human difficulty or prove global route optimality.
+
+## Daily rotation
+
+`daily.json` is the ordered official schedule starting December 16, 2026 UTC.
+The server uses one entry per UTC date, wrapping after 56 entries. Earlier
+dates keep the date-hash selection from `catalog.json`. Keep published dates
+and their level data fixed when preparing a replacement schedule.
+
+These medium puzzles came from the same generator with seed 112 and a count
+of 64 per difficulty. The daily schedule uses 56 of those medium levels with
+distinct destinations and a similarity goal of about 0.702. Free Play uses
+`catalog.json`. The server validates both files against the active model and
+physics at startup. Solver replays verify that the example routes work.
+Human playtesting is still needed to measure difficulty and enjoyment.

@@ -48,6 +48,14 @@ def create_app(service: GameService | None = None, settings: Settings | None = N
     def daily():
         return application.state.game_service.new_game(mode="daily")
 
+    @application.get("/api/game/calendar")
+    def calendar():
+        return application.state.game_service.calendar()
+
+    @application.get("/api/game/practice/{day}")
+    def practice(day: str):
+        return application.state.game_service.new_game(practice_date=day)
+
     @application.post("/api/game/new")
     def new_game(payload: NewGameRequest):
         return application.state.game_service.new_game(payload.difficulty, retry_game_id=payload.retry_game_id)
@@ -66,7 +74,7 @@ def create_app(service: GameService | None = None, settings: Settings | None = N
 
     @application.post("/api/game/hint")
     def hint(payload: HintRequest):
-        return application.state.game_service.hint(payload.game_id)
+        return application.state.game_service.hint(payload.game_id, payload.expected_move)
 
     return application
 

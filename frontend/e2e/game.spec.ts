@@ -3,15 +3,15 @@ import type {Page} from '@playwright/test'
 import {readFileSync} from 'node:fs'
 import type {Game, MovePreview} from '../src/lib/types'
 
-const catalog = JSON.parse(readFileSync(new URL('../../data/levels/catalog.json', import.meta.url), 'utf8'))
+const catalogs = ['catalog.json', 'daily.json'].map(file => JSON.parse(readFileSync(new URL(`../../data/levels/${file}`, import.meta.url), 'utf8')))
 async function open(page: Page): Promise<Game> {
   const response = page.waitForResponse(response => response.url().endsWith('/api/game/daily') && response.status() === 200)
   await page.goto('/')
   const game = await (await response).json()
-  await expect(page.getByRole('dialog', {name: 'Welcome to Semantix.'})).toBeVisible()
-  await page.getByRole('button', {name: 'Let’s play'}).click()
-  await expect(page.getByRole('dialog', {name: 'Welcome to Semantix.'})).toHaveCount(0)
-  await expect(page.getByLabel('Where will your next word take you?')).toBeEnabled()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const field = page.getByLabel('Where will your next word take you?')
+  await expect(field).toBeEnabled()
+  expect(await field.evaluate(element => element.getBoundingClientRect().bottom < window.innerHeight)).toBeTruthy()
   return game
 }
 async function submit(page: Page, word: string) {
@@ -23,8 +23,11 @@ async function submit(page: Page, word: string) {
 
 test('real Google game: invalid entry, victory, statistics, refresh and daily deduplication', async ({page}, info) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {value: {writeText: () => Promise.reject(new Error('Clipboard denied'))}})
+  })
   const game = await open(page)
-  const solution = catalog.levels.find((level: {id: string}) => level.id === game.level_id).solution
+  const solution = catalogs.flatMap(catalog => catalog.levels).find((level: {id: string}) => level.id === game.level_id).solution
   if (info.project.name === 'desktop') {
     await expect(page.locator('.map-3d canvas')).toBeVisible()
     await expect(page.locator('.map-label.start')).toBeVisible()
@@ -33,6 +36,7 @@ test('real Google game: invalid entry, victory, statistics, refresh and daily de
   const invalid = await submit(page, 'asdfnotaword')
   expect(invalid.status()).toBe(400)
   await expect(page.getByRole('alert')).toContainText('vocabulary')
+  await expect(page.getByLabel('Where will your next word take you?')).toHaveValue('asdfnotaword')
   await expect(page.locator('.moves-remaining strong')).toHaveText('06')
   for (const word of solution) {
     const response = await submit(page, word)
@@ -40,6 +44,8 @@ test('real Google game: invalid entry, victory, statistics, refresh and daily de
     if ((await response.json()).status === 'won') break
   }
   await expect(page.getByText('You found your way.')).toBeVisible()
+  await page.getByRole('button', {name: 'Copy result'}).click()
+  await expect(page.getByLabel('Shareable result')).toHaveValue(new RegExp(`Semantix ${game.daily_date}`))
   await expect(page.locator('.history-table tbody tr')).toHaveCount(solution.length)
   await page.getByRole('button', {name: 'Replay journey'}).click()
   await page.getByRole('button', {name: /Your journey/}).click()
@@ -51,7 +57,7 @@ test('real Google game: invalid entry, victory, statistics, refresh and daily de
   await page.getByRole('button', {name: 'Close dialog'}).click()
   await page.reload()
   await expect(page.getByText('You found your way.')).toBeVisible()
-  await page.getByRole('button', {name: 'Retry route'}).click()
+  await page.getByRole('button', {name: 'Practice this route'}).click()
   for (const word of solution) {const response = await submit(page, word); if ((await response.json()).status === 'won') break}
   await expect(page.getByText('You found your way.')).toBeVisible()
   await page.getByRole('button', {name: 'Statistics', exact: true}).click()
@@ -76,7 +82,9 @@ test('free play loss and retry, hints, map controls, help and settings', async (
   await page.getByRole('button', {name: 'Close dialog'}).click()
   const start = await page.locator('.word-card strong').first().innerText()
   for (let i = 0; i < 8; i++) expect((await submit(page, start)).ok()).toBeTruthy()
-  await expect(page.getByText('Every word is a new direction.')).toBeVisible()
+  await expect(page.getByRole('heading', {name: 'Out of moves.'})).toBeVisible()
+  await page.getByText('Reveal an example route').click()
+  await expect(page.locator('.route-reveal p').first()).toContainText('→')
   await page.getByRole('button', {name: 'Retry route'}).click()
   await expect(page.locator('.moves-remaining strong')).toHaveText('08')
   await expect(page.locator('.word-card strong').first()).toHaveText(start)
@@ -89,8 +97,8 @@ test('free play loss and retry, hints, map controls, help and settings', async (
 })
 
 
-test('welcome, preview preferences, normalization and consistent movement', async ({page}, info) => {
-  const game = await open(page)
+test('immediate entry, practice previews, normalization and consistent movement', async ({page}, info) => {
+  await open(page)
   const field = page.getByLabel('Where will your next word take you?')
   if (info.project.name === 'desktop') await expect(field).toBeFocused()
   let previewRequests = 0
@@ -101,10 +109,15 @@ test('welcome, preview preferences, normalization and consistent movement', asyn
   await page.getByRole('button', {name: 'Clear word'}).click()
   await expect(field).toHaveValue('')
   await page.getByRole('button', {name: 'Settings', exact: true}).click()
-  await expect(page.getByRole('switch', {name: /Daily Challenge previews/})).not.toBeChecked()
+  await expect(page.getByRole('switch', {name: /Daily practice previews/})).not.toBeChecked()
   await expect(page.getByRole('switch', {name: /Free Play previews/})).toBeChecked()
-  await page.getByRole('switch', {name: /Daily Challenge previews/}).check()
+  await page.getByRole('switch', {name: /Daily practice previews/}).check()
   await page.getByRole('button', {name: 'Close dialog'}).click()
+  await page.getByRole('button', {name: 'Puzzle archive'}).click()
+  const response = page.waitForResponse(r => r.url().includes('/api/game/practice/') && r.ok())
+  await page.getByRole('dialog').getByRole('button', {name: /Play$/}).first().click()
+  const game: Game = await (await response).json()
+  expect(game.practice).toBe(true)
   const previewResponse = page.waitForResponse(response => response.url().endsWith('/api/game/preview') && response.ok())
   await field.fill('Prepared')
   const preview: MovePreview = await (await previewResponse).json()
@@ -126,10 +139,9 @@ test('welcome, preview preferences, normalization and consistent movement', asyn
   expect((await submit(page, game.target_word)).status()).toBe(400)
   await expect(page.getByRole('alert')).toContainText('target')
   await expect(page.locator('.moves-remaining strong')).toHaveText('05')
-  await page.reload()
-  await expect(field).toBeEnabled()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.locator('.history-word')).toContainText('Prepared')
+  await page.getByRole('button', {name: 'Open today’s puzzle'}).click()
+  await expect(page.getByRole('heading', {name: 'Daily challenge'})).toBeVisible()
+  await expect(page.locator('.moves-remaining strong')).toHaveText('06')
 })
 
 test('new input cancels stale previews and map modes remain accessible', async ({page}) => {
@@ -201,4 +213,24 @@ test('broader guesses work while puzzle words stay curated', async ({page}) => {
   await expect(page.locator('.history-word')).toContainText('photosynthesis')
   expect((await submit(page, 'fucking')).status()).toBe(400)
   await expect(page.locator('.moves-remaining strong')).toHaveText('05')
+})
+
+
+test('two tabs share the official daily run and recover a stale move', async ({page, context}) => {
+  const second = await context.newPage()
+  const isDailyResponse = (response: import('@playwright/test').Response) =>
+    response.ok() && /\/api\/game\/(daily|history\/[^/]+)$/.test(response.url())
+  const firstResponse = page.waitForResponse(isDailyResponse)
+  const secondResponse = second.waitForResponse(isDailyResponse)
+  await Promise.all([page.goto('/'), second.goto('/')])
+  const [firstGame, secondGame]: Game[] = await Promise.all([
+    firstResponse.then(response => response.json()),
+    secondResponse.then(response => response.json()),
+  ])
+  expect(secondGame.id).toBe(firstGame.id)
+  expect((await submit(page, firstGame.start_word)).ok()).toBeTruthy()
+  const stale = await submit(second, 'photosynthesis')
+  expect(stale.status()).toBe(409)
+  await expect(second.locator('.moves-remaining strong')).toHaveText('05')
+  await expect(second.getByLabel('Where will your next word take you?')).toHaveValue('photosynthesis')
 })

@@ -29,12 +29,14 @@ export interface MovePreview extends WordResolution {
   word_similarity: number
 }
 export interface Hint extends WordResolution {word: string; remaining: number}
+export interface DailyCalendar {today: string; next_release_at: string; archive_dates: string[]}
 export interface Game {
   id: string; level_id: string; mode: Mode; daily_date: string | null
   difficulty: Difficulty; status: 'playing' | 'won' | 'lost'; start_word: string; target_word: string
   move_limit: number; moves_used: number; moves_remaining: number; initial_similarity: number
   similarity: number; distance: number; threshold: number; feedback: string
   hints_remaining: number; power_shots_remaining: number; rating: string | null; history: Move[]
+  practice?: boolean; hints_used?: number; last_hint?: Hint | null; example_route?: string[] | null
   map: MapSpace<Point>
   map3d?: MapSpace<Point3D>
   physics: {momentum: number; impulse: number; movement_model: string}

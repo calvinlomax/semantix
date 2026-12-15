@@ -106,15 +106,16 @@ Open **http://127.0.0.1:5173**. Vite proxies `/api` to the backend. API document
 
 ## Playing
 
-- **Daily challenge:** one deterministic medium puzzle per UTC date, six moves. The same catalog produces the same daily puzzle for every player. A completed result is scored once per date in this browser; practice retries do not overwrite it.
+- **Daily challenge:** one shared medium puzzle per UTC date, with six moves and one optional hint. The date changes at midnight UTC and the game shows the next release in your local time. A run already in progress keeps its puzzle when the date changes. Open the next puzzle when you’re ready.
+- **Archive:** play any of the previous seven puzzles for practice. After finishing the daily, you can also practice the same route. The first completed daily result counts toward daily statistics in this browser.
 - **Free play:** unlimited rounds selected from the validated catalog, with easy/medium/hard difficulty and deterministic retry.
 - **Easy:** eight moves, larger target neighborhood, three hints. **Medium:** six moves and one hint. **Hard:** five moves, a smaller neighborhood, and no hints.
 - Enter a related word and press Enter or the arrow button. Momentum can make a word help or hurt depending on your route. The move history shows the exact similarity change.
 - Desktop starts in **3D**: drag to rotate, scroll/pinch to zoom, and right-drag to pan. Use the reset button or switch to **2D** at any time. Mobile starts in 2D; unavailable WebGL automatically falls back to 2D. Focus the 3D map to rotate with arrow keys, zoom with +/−, or reset with R/Home.
-- Settings offer optional camera following, landmark labels, reduced motion, and separate move-preview preferences. Previews start **on in Free Play** and **off in Daily Challenge**. A ghost marker, dashed trajectory, and predicted similarity change show the backend's proposed move without spending a turn.
+- Settings offer optional camera following, landmark labels, reduced motion, and separate move-preview preferences. Previews start on in Free Play and off in daily practice. Official daily runs have previews disabled. A ghost marker, dashed trajectory, and predicted similarity change show the backend's proposed move without spending a turn.
 - The proximity meter shows current cosine similarity and the winning threshold. After each move, feedback reports improvement or regression and remaining moves. Maps approximate 300-dimensional relationships; numerical similarity is authoritative, not a probability or a literal physical distance.
-- The first-visit tutorial explains attraction and momentum. Enter submits, the clear button resets input, and retry/new-puzzle controls remain nearby. Move history collapses; completed rounds replay the trajectory, respecting reduced-motion preferences.
-- Statistics, preferences, and completed results persist in this browser. The share summary contains move outcomes without revealing words.
+- Start playing as soon as the board loads. How to Play explains attraction and momentum with a worked example. Enter submits a word. Invalid entries keep the draft and spend no moves. Completed runs can replay the trajectory or reveal a validated example route.
+- Statistics, preferences, and the latest completed daily result persist in this browser. The share summary identifies the puzzle, outcome, hint use, and direction of each move without revealing words.
 
 ### Word recognition
 
@@ -155,9 +156,11 @@ The frontend uses Tailwind CSS, Motion, D3, Three.js with React Three Fiber/Drei
 | `GET /api/model/status` | Loading state and active vocabulary count |
 | `POST /api/model/load` | Explicitly initialize weights and levels |
 | `GET /api/game/daily` | Start today's UTC challenge |
+| `GET /api/game/calendar` | Get today's date, next release, and archive dates |
+| `GET /api/game/practice/{day}` | Start an unscored run from the seven-day archive |
 | `POST /api/game/new` | New free-play round or exact retry |
 | `POST /api/game/move` | Validate and commit one authoritative move |
-| `POST /api/game/preview` | Validate and predict a move without changing the round |
+| `POST /api/game/preview` | Predict a practice or Free Play move without changing the round |
 | `GET /api/game/history/{game_id}` | Resume an existing session |
 | `POST /api/game/hint` | Spend a hint, without spending a move |
 
@@ -223,7 +226,7 @@ Keep the generated text vocabularies and catalog in Git. Model files, original a
 
 ## Known limitations
 
-- The included catalog is finite, so free-play and daily puzzles eventually repeat. Generate a larger catalog for more variety. Installations must share both model/vocabulary and the exact catalog for identical daily selection.
+- The checked-in daily schedule has 56 unique puzzles and repeats after eight weeks. Installations must share the model, vocabulary, and schedule for identical daily selection. See [the level catalog notes](data/levels/README.md) for maintaining the rotation.
 - Difficulty and temperature bands are measured against genuine vectors and solver trajectories, but have not undergone a broad human playtest.
 - A reduced vocabulary accepts additional grammatical forms only when a safe base form exists in that subset. Words without an embedding or an unambiguous available base are rejected. Add legitimate candidates to the guess preparation source and re-extract to expand coverage. Source filters reduce obvious names and news artifacts but are not a complete dictionary or content audit. News-trained embeddings can encode historical biases; the small curated level list keeps puzzle selection familiar but cannot remove those biases from the vectors.
 - Local statistics are browser metadata, not an account or an anti-cheat service. Clearing browser storage clears them. A daily result is deduplicated locally; there is no global leaderboard.

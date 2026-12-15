@@ -8,6 +8,7 @@ const game = (overrides = {}): Game => ({id: 'one', mode: 'daily', daily_date: '
 describe('persistent game statistics', () => {
   it('records only completed outcomes and deduplicates daily practices', () => {
     expect(addResult([], game({status: 'playing'}))).toEqual([])
+    expect(addResult([], game({practice: true}))).toEqual([])
     const first = addResult([], game({status: 'lost'}))
     expect(addResult(first, game({id: 'retry', status: 'won'}))).toEqual(first)
     expect(addResult(first, game({id: 'free', mode: 'free', daily_date: null}))).toHaveLength(2)
@@ -29,9 +30,12 @@ describe('persistent game statistics', () => {
     expect(calculateStats(results).longestStreak).toBe(2)
   })
   it('shares outcomes without puzzle or submitted words', () => {
-    const summary = shareText(game({start_word: 'secretstart', target_word: 'secrettarget', history: [{word: 'secretmove', delta: .2}]}))
+    const summary = shareText(game({start_word: 'secretstart', target_word: 'secrettarget', hints_used: 1, example_route: ['secretroute'], history: [{word: 'secretmove', delta: .2}]}), 'https://example.test/')
     expect(summary).toContain('3/6')
     expect(summary).toContain('2026-10-13')
+    expect(summary).toContain('1 hint')
+    expect(summary).toContain('🟪 Closer')
+    expect(summary).toContain('https://example.test/')
     expect(summary).not.toContain('secret')
   })
 })

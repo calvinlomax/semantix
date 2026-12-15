@@ -1,5 +1,5 @@
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import json
 import logging
@@ -19,6 +19,7 @@ from .errors import GameError
 from .store import GameStore
 
 logger = logging.getLogger(__name__)
+ARCHIVE_DAYS = 7
 
 
 def utc_day() -> str:
@@ -41,6 +42,8 @@ class Session:
     landmarks: list[dict]
     trail: list[list[float]]
     trail3d: list[list[float]]
+    practice: bool = False
+    last_hint: dict | None = None
     history: list[dict] = field(default_factory=list)
     status: str = "playing"
     hints_used: int = 0
@@ -63,6 +66,7 @@ class GameService:
         self.physics = PhysicsConfig(momentum=settings.momentum, impulse=settings.impulse, movement_model=settings.movement_model)
         self.store = GameStore(settings.max_games, settings.game_ttl)
         self.levels = levels
+        self.daily_schedule = None
         self.generator = None
         self.day_provider = day_provider
         self._lock = RLock()
@@ -96,6 +100,7 @@ class GameService:
                 self.generator = LevelGenerator(self.embeddings, self.physics)
                 if self.levels is None:
                     self.levels = self._load_levels()
+                    self.daily_schedule = self._load_daily_schedule()
                 if not self.levels:
                     raise ValueError("No validated levels are available. Run the level-generation command in README.md.")
                 self._state = "ready"
@@ -122,21 +127,59 @@ class GameService:
         # Useful for a first launch; persisted catalogs are recommended for fixed daily identity.
         return self.generator.generate(count_per_difficulty=3, seed=42)
 
-    def new_game(self, difficulty="medium", mode="free", retry_game_id=None):
+    def _load_daily_schedule(self):
+        path = self.settings.levels_path.with_name("daily.json")
+        if not path.exists() or path == self.settings.levels_path:
+            return None
+        catalog = json.loads(path.read_text())
+        levels = [Level.from_dict(value) for value in catalog["levels"]]
+        if (catalog["schema_version"] != 1 or catalog["embedding_fingerprint"] != self.embeddings.fingerprint
+                or catalog["physics"] != asdict(self.physics) or not levels
+                or len({level.id for level in levels}) != len(levels)
+                or not all(level.difficulty == "medium" and level.move_limit == 6 and self.generator.validate(level)
+                           for level in levels)):
+            raise ValueError("The daily schedule must contain distinct, validated medium levels for this model and physics")
+        return date.fromisoformat(catalog["starts_on"]), levels
+
+    def calendar(self):
+        today = date.fromisoformat(self.day_provider())
+        return {"today": today.isoformat(), "next_release_at": f"{today + timedelta(days=1)}T00:00:00Z",
+                "archive_dates": [(today - timedelta(days=offset)).isoformat() for offset in range(1, ARCHIVE_DAYS + 1)]}
+
+    def _daily_level(self, day, candidates):
+        if self.daily_schedule:
+            start, levels = self.daily_schedule
+            offset = (date.fromisoformat(day) - start).days
+            if offset >= 0:
+                return levels[offset % len(levels)]
+        if not candidates:
+            raise GameError("no_levels", "No validated daily levels are available.", 503)
+        return candidates[daily_index(day, len(candidates))]
+
+    def new_game(self, difficulty="medium", mode="free", retry_game_id=None, practice_date=None):
         self.ensure_ready()
         day = None
+        practice = False
         if retry_game_id:
             old = self.store.get(retry_game_id)
             level, mode, day = old.level, old.mode, old.daily_date
+            if mode == "daily" and not old.practice and old.status == "playing":
+                raise GameError("daily_in_progress", "Finish the daily challenge before practicing this route.", 409)
+            practice = mode == "daily"
         else:
+            if practice_date is not None:
+                calendar = self.calendar()
+                if practice_date not in calendar["archive_dates"]:
+                    raise GameError("puzzle_unavailable", "That date is outside the daily practice archive.", 404)
+                mode, practice = "daily", True
             candidates = sorted((item for item in self.levels if item.difficulty == ("medium" if mode == "daily" else difficulty)), key=lambda x: x.id)
-            if not candidates:
-                raise GameError("no_levels", "No validated levels exist for this difficulty. Regenerate the level catalog.", 503)
             if mode == "daily":
-                day = self.day_provider()
-                level = candidates[daily_index(day, len(candidates))]
-            else:
+                day = practice_date or self.day_provider()
+                level = self._daily_level(day, candidates)
+            elif candidates:
                 level = choice(candidates)
+            else:
+                raise GameError("no_levels", "No validated levels exist for this difficulty. Regenerate the level catalog.", 503)
         start = self.embeddings.lookup(level.start_word)
         target = self.embeddings.lookup(level.target_word)
         landmark_words = list(dict.fromkeys([level.start_word, level.target_word, *(word for word in level.landmark_words if word in self.semantic.hint_words)]))
@@ -144,7 +187,7 @@ class GameService:
         projection = Projection.fit(anchors)
         position = start.copy()
         game = Session(
-            id=token_urlsafe(24), level=level, mode=mode, daily_date=day,
+            id=token_urlsafe(24), level=level, mode=mode, daily_date=day, practice=practice,
             position=position, velocity=np.zeros(300), projection=projection,
             landmarks=[{"word": word, "position": projection.project(self.embeddings.lookup(word)),
                         "position3d": projection.project3d(self.embeddings.lookup(word)),
@@ -232,6 +275,8 @@ class GameService:
     def preview(self, request):
         game = self.store.get(request.game_id)
         with game.lock:
+            if game.mode == "daily" and not game.practice:
+                raise GameError("preview_unavailable", "Move previews are available in practice and Free Play.")
             _, _, _, entry = self._calculate_move(game, request)
             return {"game_id": game.id, "expected_move": len(game.history), **entry,
                     "would_win": entry["similarity_after"] >= game.level.threshold}
@@ -249,6 +294,7 @@ class GameService:
             resolved, position, velocity, entry = self._calculate_move(game, request)
             game.position, game.velocity, game.last_word = position, velocity, resolved.resolved_word
             game.history.append(entry)
+            game.last_hint = None
             game.trail.append(entry["position"])
             game.trail3d.append(entry["position3d"])
             game.used_word_keys.update(resolved.rule_keys)
@@ -267,11 +313,15 @@ class GameService:
         with game.lock:
             return self.serialize(game)
 
-    def hint(self, game_id):
+    def hint(self, game_id, expected_move=None):
         game = self.store.get(game_id)
         with game.lock:
             if game.status != "playing":
                 raise GameError("game_complete", "This round is complete.", 409)
+            if expected_move is not None and expected_move != len(game.history):
+                raise GameError("stale_game", "Another move changed the round. Check your current position and try again.", 409)
+            if expected_move is not None and game.mode == "daily" and not game.practice and game.last_hint:
+                return game.last_hint
             if game.hints_used >= self._hints_limit(game):
                 raise GameError("no_hints", "No hints remain for this round.")
             target = self.embeddings.lookup(game.level.target_word)
@@ -293,7 +343,8 @@ class GameService:
             if resolved is None:
                 raise GameError("no_hint_available", "No legal safe hint is available from this position.")
             game.hints_used += 1
-            return {**self._resolution_fields(resolved), "remaining": self._hints_limit(game) - game.hints_used}
+            game.last_hint = {**self._resolution_fields(resolved), "remaining": self._hints_limit(game) - game.hints_used}
+            return game.last_hint
 
     def serialize(self, game):
         level = game.level
@@ -307,12 +358,15 @@ class GameService:
             rating = "Keep exploring"
         return {
             "id": game.id, "level_id": level.id, "mode": game.mode, "daily_date": game.daily_date,
+            "practice": game.practice,
             "difficulty": level.difficulty, "status": game.status, "start_word": level.start_word,
             "target_word": level.target_word, "move_limit": level.move_limit, "moves_used": used,
             "moves_remaining": max(0, level.move_limit - used), "initial_similarity": level.initial_similarity,
             "similarity": similarity, "distance": 1.0 - similarity, "threshold": level.threshold,
             "feedback": feedback(similarity, level.threshold, level.feedback_bands),
             "hints_remaining": max(0, self._hints_limit(game) - game.hints_used),
+            "hints_used": game.hints_used, "last_hint": game.last_hint,
+            "example_route": list(level.solution) if game.status != "playing" else None,
             "power_shots_remaining": max(0, int(mechanics.get("power_shots", 0)) - game.power_used),
             "rating": rating, "history": list(game.history),
             "map": {"start": game.trail[0], "target": game.projection.project(self.embeddings.lookup(level.target_word)),

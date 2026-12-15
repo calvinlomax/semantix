@@ -2,7 +2,7 @@ import type {CompletedGame, Game} from './types'
 export function utcDay(now = new Date()) {return now.toISOString().slice(0, 10)}
 export function gameKey(game: Pick<Game, 'id' | 'mode' | 'daily_date'>) {return game.mode === 'daily' ? `daily:${game.daily_date}` : game.id}
 export function addResult(results: CompletedGame[], game: Game, now = new Date()): CompletedGame[] {
-  if (game.status === 'playing' || results.some(result => gameKey(result) === gameKey(game))) return results
+  if (game.practice || game.status === 'playing' || results.some(result => gameKey(result) === gameKey(game))) return results
   return [...results, {id: game.id, daily_date: game.daily_date, mode: game.mode, status: game.status, moves: game.moves_used, similarity: game.similarity, rating: game.rating, completed_at: now.toISOString()}].slice(-3000)
 }
 export function calculateStats(results: CompletedGame[], now = new Date()) {
@@ -17,7 +17,10 @@ export function calculateStats(results: CompletedGame[], now = new Date()) {
     averageMoves: wins.length ? (wins.reduce((sum, game) => sum + game.moves, 0) / wins.length).toFixed(1) : '—',
     best: wins.length ? Math.min(...wins.map(game => game.moves)) : null, streak, longestStreak}
 }
-export function shareText(game: Game) {
+export function shareText(game: Game, url?: string) {
   const dots = game.history.map(move => move.delta > 0.005 ? '🟪' : move.delta < -0.005 ? '⬛' : '⬜').join('')
-  return `SEMANTIX ${game.mode === 'daily' ? game.daily_date : 'Free Play'}\n${game.status === 'won' ? `${game.moves_used}/${game.move_limit} · Target reached` : `×/${game.move_limit} · A new route awaits`}\n${dots}\nNavigate the meaning of words.`
+  const title = game.mode === 'daily' ? `${game.daily_date}${game.practice ? ' · Practice' : ''}` : 'Free Play'
+  const outcome = game.status === 'won' ? `${game.moves_used}/${game.move_limit} · Target reached` : `×/${game.move_limit} · Out of moves`
+  const hints = game.hints_used ? ` · ${game.hints_used} ${game.hints_used === 1 ? 'hint' : 'hints'}` : ''
+  return [`Semantix ${title}`, `${outcome}${hints}`, dots, '🟪 Closer · ⬜ Steady · ⬛ Farther', url].filter(Boolean).join('\n')
 }

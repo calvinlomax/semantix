@@ -72,3 +72,26 @@ def test_large_guess_model_and_common_words_preserve_curated_answers():
         assert resolved.vector.shape == (300,) and np.isfinite(resolved.vector).all()
     # An expanded model must keep original calibrated vectors, not normalized replacements.
     assert store.fingerprint == json.loads(settings.levels_path.read_text())["embedding_fingerprint"]
+
+
+def test_daily_schedule_has_eight_weeks_of_distinct_playable_routes():
+    from datetime import timedelta
+
+    from backend.app.models.requests import MoveRequest
+
+    service = GameService(Settings())
+    service.ensure_ready()
+    start, levels = service.daily_schedule
+    assert len(levels) == len({level.target_word for level in levels}) == 56
+    for offset, level in enumerate(levels):
+        day = (start + timedelta(days=offset)).isoformat()
+        service.day_provider = lambda: day
+        game = service.new_game(mode="daily")
+        assert game["level_id"] == level.id
+        assert game["example_route"] is None
+        for word in level.solution:
+            game = service.move(MoveRequest(game_id=game["id"], word=word, expected_move=game["moves_used"]))
+            if game["status"] == "won":
+                break
+        assert game["status"] == "won", level.id
+        assert game["example_route"] == list(level.solution)
