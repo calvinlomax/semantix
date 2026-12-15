@@ -31,7 +31,6 @@ test('real Google game: invalid entry, victory, statistics, refresh and daily de
   if (info.project.name === 'desktop') {
     await expect(page.locator('.map-3d canvas')).toBeVisible()
     await expect(page.locator('.map-label.start')).toBeVisible()
-    await expect(page.locator('.map-goal-label')).toHaveText(`Goal ${game.threshold.toFixed(3)}`)
   }
   await page.screenshot({path: `test-results/${info.project.name}-initial.png`, fullPage: true})
   const invalid = await submit(page, 'asdfnotaword')
@@ -47,10 +46,12 @@ test('real Google game: invalid entry, victory, statistics, refresh and daily de
     if (updated.status === 'won') break
   }
   await expect(page.getByText('You found your way.')).toBeVisible()
+  if (info.project.name === 'desktop') await expect(page.locator('.map-label.player.arrived')).toHaveText('YOU')
   await page.getByRole('button', {name: 'Copy result'}).click()
   await expect(page.getByLabel('Shareable result')).toHaveValue(new RegExp(`Semantix ${game.daily_date}`))
   await expect(page.locator('.history-table tbody tr')).toHaveCount(solution.length)
   await page.getByRole('button', {name: 'Replay journey'}).click()
+  if (info.project.name === 'desktop') await expect(page.locator('.map-label.player.arrived')).toHaveText('YOU')
   await page.getByRole('button', {name: /Your journey/}).click()
   await expect(page.locator('#history-content')).toBeHidden()
   await page.getByRole('button', {name: /Your journey/}).click()
@@ -60,6 +61,7 @@ test('real Google game: invalid entry, victory, statistics, refresh and daily de
   await page.getByRole('button', {name: 'Close dialog'}).click()
   await page.reload()
   await expect(page.getByText('You found your way.')).toBeVisible()
+  if (info.project.name === 'desktop') await expect(page.locator('.map-label.player.arrived')).toHaveText('YOU')
   await page.getByRole('button', {name: 'Practice this route'}).click()
   for (const word of solution) {const response = await submit(page, word); if ((await response.json()).status === 'won') break}
   await expect(page.getByText('You found your way.')).toBeVisible()

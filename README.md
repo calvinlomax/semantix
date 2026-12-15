@@ -182,7 +182,7 @@ A zero direction contributes no impulse. A perfectly cancelling update keeps the
 
 The configurable `displacement` alternative replaces the direction origin with the previously submitted word embedding: `normalize(w - previous_word)`. Set `SEMANTIX_MOVEMENT_MODEL=displacement` and regenerate levels to compare it. The default movement has the requested 0.35 momentum. Additional gravity, forbidden words/regions, boosted impulses, and tighter precision thresholds have modular engine support; standard generated levels keep advanced modifiers disabled. These require separate calibration/playtesting before being enabled in a game mode.
 
-The 3D view puts true cosine similarity on its horizontal world axis and marks the winning threshold along the route. The two remaining axes show principal directions of drift among the round’s existing landmarks, with the start and destination on the same line. Landmark colors warm up as their similarity to the destination increases. The 2D map uses its separate PCA projection. Movement and scoring use the original 300-dimensional vectors.
+The 3D map projects cosine similarity along its horizontal axis. When the player reaches the winning threshold, the final move lands inside the destination sphere. The two remaining axes show principal directions of drift among the round’s existing landmarks, with the start and destination on the same line. Landmark colors warm up as their similarity to the destination increases. The 2D map uses its separate PCA projection. Movement and scoring use the original 300-dimensional vectors.
 
 ## Level calibration
 

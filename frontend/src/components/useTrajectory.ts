@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 
-/** Animate only display coordinates. Every endpoint comes from the server. */
+/** Animate a sequence of display coordinates. */
 export function useTrajectory<T extends number[]>(trail: T[], reduced: boolean, replayKey = 0): T[] {
   const [visible, setVisible] = useState(trail)
   const lastReplay = useRef(replayKey)
